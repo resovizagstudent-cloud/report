@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Marketing Dashboard</title>
+  <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-app.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-auth.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-firestore.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+
+<body>
+
+<!-- LOGIN -->
+<div id="login">
+  <h2>Login</h2>
+  <input id="email" placeholder="Email"><br><br>
+  <input id="password" type="password" placeholder="Password"><br><br>
+  <button onclick="login()">Login</button>
+</div>
+
+<!-- EMPLOYEE -->
+<div id="employee" style="display:none;">
+  <h2>Submit Report</h2>
+  <input type="date" id="date"><br><br>
+
+  <input type="number" id="totalCalling" placeholder="Total Calling"><br><br>
+  <input type="number" id="connectedCalls" placeholder="Connected Calls"><br><br>
+  <input type="number" id="positiveCalls" placeholder="Positive Calls"><br><br>
+  <input type="number" id="doorVisiting" placeholder="Door Visiting"><br><br>
+  <input type="number" id="closedAdmission" placeholder="Closed Admission"><br><br>
+
+  <button onclick="submitReport()">Submit</button>
+</div>
+
+<!-- ADMIN -->
+<div id="admin" style="display:none;">
+  <h2>Admin Dashboard</h2>
+
+  <label>Select Date:</label>
+  <input type="date" id="filterDate" onchange="loadData()"><br><br>
+
+  <canvas id="chart1"></canvas><br><br>
+  <canvas id="chart2"></canvas><br><br>
+  <canvas id="chart3"></canvas>
+</div>
+
+<script>
+
+// 🔥 FIREBASE CONFIG (REPLACE THIS)
+const firebaseConfig = {
+  apiKey: "YOUR_KEY",
+  authDomain: "YOUR_DOMAIN",
+  projectId: "YOUR_ID"
+};
+
+firebase.initializeApp(firebaseConfig);
+const auth = firebase.auth();
+const db = firebase.firestore();
+
+// 🔐 LOGIN
+function login() {
+  auth.signInWithEmailAndPassword(email.value, password.value)
+  .then(async res => {
+    const doc = await db.collection("users").doc(res.user.uid).get();
+    const role = doc.data().role;
+
+    document.getElementById("login").style.display = "none";
+
+    if (role === "admin") {
+      document.getElementById("admin").style.display = "block";
+      loadData();
+    } else {
+      document.getElementById("employee").style.display = "block";
+    }
+  })
+  .catch(e => alert(e.message));
+}
+
+// 📋 SUBMIT REPORT
+function submitReport() {
+  const user = auth.currentUser;
+
+  db.collection("users").doc(user.uid).get().then(doc => {
+    const name = doc.data().name;
+
+    db.collection("reports").add({
+      userId: user.uid,
+      name: name,
+      date: date.value,
+      totalCalling: +totalCalling.value,
+      connectedCalls: +connectedCalls.value,
+      positiveCalls: +positiveCalls.value,
+      doorVisiting: +doorVisiting.value,
+      closedAdmission: +closedAdmission.value
+    }).then(() => alert("Report Submitted"));
+  });
+}
+
+// 📊 LOAD DATA (ADMIN)
+async function loadData() {
+  const filterDate = document.getElementById("filterDate").value;
+
+  const snap = await db.collection("reports").get();
+
+  let calls = 0, visits = 0, admissions = 0;
+  let emp = {};
+
+  snap.forEach(doc => {
+    const d = doc.data();
+
+    if (filterDate && d.date !== filterDate) return;
+
+    calls += d.totalCalling;
+    visits += d.doorVisiting;
+    admissions += d.closedAdmission;
+
+    emp[d.name] = (emp[d.name] || 0) + d.totalCalling;
+  });
+
+  // Chart 1 - Calls
+  new Chart(document.getElementById("chart1"), {
+    type: "bar",
+    data: {
+      labels: ["Total Calls"],
+      datasets: [{ label: "Calls", data: [calls] }]
+    }
+  });
+
+  // Chart 2 - Visits vs Admissions
+  new Chart(document.getElementById("chart2"), {
+    type: "bar",
+    data: {
+      labels: ["Visits", "Admissions"],
+      datasets: [{ data: [visits, admissions] }]
+    }
+  });
+
+  // Chart 3 - Employee Performance
+  new Chart(document.getElementById("chart3"), {
+    type: "bar",
+    data: {
+      labels: Object.keys(emp),
+      datasets: [{ label: "Calls", data: Object.values(emp) }]
+    }
+  });
+}
+
+</script>
+
+</body>
+</html>
